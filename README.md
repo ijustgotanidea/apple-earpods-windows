@@ -2,7 +2,9 @@
 
 **English** | [Português](README.pt.md)
 
-Lightweight native user-mode audio bridge (C++ / WinUSB + WASAPI) that makes the **Apple USB-C to Lightning Adapter** (`VID_05AC&PID_1710`, Model A2868 / MUQX3) with **Lightning EarPods** work seamlessly on **Windows 10/11** — including native Windows volume control, physical inline `+/-` & `Play/Pause` cable buttons, dark Windows 11 mini UI (EN/PT), connect/disconnect chimes, and Windows Startup support.
+Lightweight native user-mode audio bridge (C++ / WinUSB + WASAPI) that makes the **Apple USB-C to Lightning Adapter** (`USB\VID_05AC&PID_1710`, Model **A2868** / **MUQX3AM/A**, **MUQX3ZM/A**, **MUQX3BE/A**) with **Lightning EarPods** work seamlessly on **Windows 10 & Windows 11** — fixing Device Manager **Code 10 ("This device cannot start")** (`0xC000000E` / `0xC0440025` on `usbaudio2.sys`), while keeping native Windows volume control, physical inline `+/-` & `Play/Pause` cable buttons, a dark Windows 11 mini UI (EN/PT), connect/disconnect chimes, and Windows Startup support.
+
+> **Quick download (no compiler required):** grab the prebuilt `AppleEarPodsBridge.exe` from [Releases](https://github.com/ijustgotanidea/apple-earpods-windows/releases/latest) after completing Steps 1–3 below (or build it yourself in Step 4).
 
 ---
 

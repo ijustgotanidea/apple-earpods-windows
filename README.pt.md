@@ -2,7 +2,9 @@
 
 [English](README.md) | **Português**
 
-Ponte leve em user-mode (C++ / WinUSB + WASAPI) que faz o **Adaptador de USB-C para Lightning da Apple** (`VID_05AC&PID_1710`, modelo A2868 / MUQX3) com **EarPods Lightning** funcionar normalmente no **Windows 10/11** — incluindo controle de volume pelo Windows e os botões físicos `+/-` e `Play/Pause` do cabo.
+Ponte leve em user-mode (C++ / WinUSB + WASAPI) que faz o **Adaptador de USB-C para Lightning da Apple** (`USB\VID_05AC&PID_1710`, modelo **A2868** / **MUQX3AM/A**, **MUQX3ZM/A**, **MUQX3BE/A**) com **EarPods Lightning** funcionar normalmente no **Windows 10 e Windows 11** — corrigindo o **Erro Código 10 ("Este dispositivo não pode ser iniciado")** (`0xC000000E` / `0xC0440025` no `usbaudio2.sys`), mantendo o controle de volume pelo Windows, os botões físicos `+/-` e `Play/Pause` do cabo, painel dark nativo (PT/EN), sons de conexão/desconexão e inicialização com o Windows.
+
+> **Download rápido (sem precisar compilar):** baixe o `AppleEarPodsBridge.exe` pronto em [Releases](https://github.com/ijustgotanidea/apple-earpods-windows/releases/latest) após fazer os Passos 1–3 abaixo (ou compile você mesmo no Passo 4).
 
 ---
 
