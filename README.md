@@ -1,45 +1,45 @@
 # Apple EarPods Bridge (USB-C to Lightning Adapter on Windows)
 
-**Português** | [English](README.en.md)
+**English** | [Português](README.pt.md)
 
-Ponte leve em user-mode (C++ / WinUSB + WASAPI) que faz o **Adaptador de USB-C para Lightning da Apple** (`VID_05AC&PID_1710`, modelo A2868 / MUQX3) com **EarPods Lightning** funcionar normalmente no **Windows 10/11** — incluindo controle de volume pelo Windows e os botões físicos `+/-` e `Play/Pause` do cabo.
+Lightweight native user-mode audio bridge (C++ / WinUSB + WASAPI) that makes the **Apple USB-C to Lightning Adapter** (`VID_05AC&PID_1710`, Model A2868 / MUQX3) with **Lightning EarPods** work seamlessly on **Windows 10/11** — including native Windows volume control, physical inline `+/-` & `Play/Pause` cable buttons, dark Windows 11 mini UI (EN/PT), connect/disconnect chimes, and Windows Startup support.
 
 ---
 
-## Por que não funciona nativamente no Windows (e funciona no macOS)
+## Why it does not work natively on Windows (while working on macOS)
 
-O adaptador expõe uma interface **USB Audio Class 2.0 (UAC2)** + **HID** padrão, mas esbarra em **3 bloqueios do Windows**:
+The adapter exposes a standard **USB Audio Class 2.0 (UAC2)** + **HID** composite device, but hits **3 Windows-specific blockers**:
 
-1. **Falha de validação do BOS Descriptor (`bcdUSB = 0x0210`):** o `usbhub3.sys` solicita o descritor BOS e registra falha na validação (`DescriptorValidationInfo4` bit `0x02000000`).
-2. **Falha de validação do Serial Number String Descriptor:** o `usbhub3.sys` rejeita o descritor de número de série (`Validation Failure of Serial Number String Descriptor`), tenta enumerar 4 vezes (`EnumerationRetryCount = 4`) e derruba o dispositivo composto (`usbccgp.sys`) com **Erro Código 10 (`0xC000000E` / `STATUS_NO_SUCH_DEVICE`)** antes mesmo de carregar o áudio.
-3. **Falta de suporte a *Implicit Feedback* no `usbaudio2.sys`:** mesmo após destravar a enumeração USB, o driver nativo `usbaudio2.sys` da Microsoft recusa iniciar o áudio com **Erro Código 10 / `0xC0440025`** (Evento 37 no Log do Sistema):
+1. **BOS Descriptor validation failure (`bcdUSB = 0x0210`):** `usbhub3.sys` queries the Binary Object Store (BOS) descriptor and fails validation (`DescriptorValidationInfo4` bit `0x02000000`).
+2. **Serial Number String Descriptor validation failure:** `usbhub3.sys` rejects the serial number descriptor (`Validation Failure of Serial Number String Descriptor`), retries enumeration 4 times (`EnumerationRetryCount = 4`), and fails `usbccgp.sys` with **Code 10 (`0xC000000E` / `STATUS_NO_SUCH_DEVICE`)** before audio interfaces are even created.
+3. **No Implicit Feedback support in `usbaudio2.sys`:** once USB enumeration succeeds, Microsoft's inbox `usbaudio2.sys` fails to start with **Code 10 / `0xC0440025`** (System Event ID 37):
    > `The driver could not find a feedback endpoint for an asynchronous data OUT endpoint`
 
-   O adaptador usa saída isócrona assíncrona (`EP 0x01`, `bmAttributes = 0x05`, 16/24-bit estéreo) sincronizada por **Implicit Feedback** vindo da entrada do microfone (`EP 0x81`, `bmAttributes = 0x25`, 16/24-bit mono). macOS e Linux suportam *Implicit Feedback*; o `usbaudio2.sys` do Windows oficialmente não suporta.
+   The adapter uses an asynchronous isochronous OUT endpoint (`EP 0x01`, `bmAttributes = 0x05`, 16/24-bit stereo) clocked via **Implicit Feedback** from the microphone IN endpoint (`EP 0x81`, `bmAttributes = 0x25`, 16/24-bit mono). macOS and Linux support Implicit Feedback; Windows' `usbaudio2.sys` explicitly does not.
 
-### Como este projeto resolve
+### How this bridge solves it
 
 ```text
-Apps do Windows (YouTube, jogos, Discord...)
-        │  (saída selecionada: "CABLE Input")
+Windows Apps (YouTube, games, Discord...)
+        │  (Windows output set to: "CABLE Input")
         ▼
    [ VB-Cable ]
-        │  (WASAPI Capture em "CABLE Output" @ 48 kHz 16-bit estéreo)
+        │  (WASAPI Capture on "CABLE Output" @ 48 kHz 16-bit stereo)
         ▼
-[ AppleEarPodsBridge.exe ] ──(WinUSB Isochronous OUT EP 0x01 + Implicit Feedback IN EP 0x81)──► Adaptador Apple → EarPods
+[ AppleEarPodsBridge.exe ] ──(WinUSB Isochronous OUT EP 0x01 + Implicit Feedback IN EP 0x81)──► Apple Adapter → EarPods
 ```
 
-A interface `MI_03` (HID) continua com o driver nativo `HidUsb`, mantendo os botões do cabo funcionando normalmente.
+Interface `MI_03` (HID) stays on Windows' native `HidUsb` driver, so the inline cable buttons keep working automatically.
 
 ---
 
-## Guia completo passo a passo (todos os comandos)
+## Complete step-by-step setup (all commands)
 
-> **Pré-requisito de hardware:** conecte o **fone Lightning no adaptador** antes de plugar no PC (o adaptador só enumera no USB quando há um acessório Lightning conectado). Se sua placa-mãe não tiver USB-C, funciona em um hub USB com porta USB-C (testado em hub UGREEN).
+> **Hardware note:** plug the **Lightning EarPods into the adapter** before connecting to your PC (the adapter only enumerates on USB when a Lightning accessory is attached). If your motherboard has no USB-C port, a USB-A hub with a USB-C port works (tested on a UGREEN hub).
 
-### Passo 1 — Destravar a enumeração USB no Registro do Windows
+### Step 1 — Unblock USB enumeration in the Windows Registry
 
-Abra um **Prompt de Comando (CMD) ou PowerShell como Administrador** e execute os comandos abaixo para instruir o `usbhub3.sys` a ignorar as duas validações que bloqueiam o `05AC:1710`:
+Open **Command Prompt (CMD) or PowerShell as Administrator** and run:
 
 ```cmd
 reg add HKLM\SYSTEM\CurrentControlSet\Control\usbflags\05AC17102018 /v SkipBOSDescriptorQuery /t REG_DWORD /d 1 /f
@@ -47,119 +47,118 @@ reg add HKLM\SYSTEM\CurrentControlSet\Control\usbflags\05AC17102018 /v IgnoreHWS
 reg add HKLM\SYSTEM\CurrentControlSet\Control\usbflags /v IgnoreHWSerNum05AC1710 /t REG_BINARY /d 01 /f
 ```
 
-> **Nota sobre a revisão do firmware (`2018`):** este adaptador reportou `REV_2018` (`USB\VID_05AC&PID_1710&REV_2018`). Se o seu tiver outra revisão (ex.: `REV_1116`), consulte o Hardware ID com o comando abaixo e substitua `2018` nos dois primeiros `reg add`:
+> **Firmware revision note (`2018`):** this adapter reports `REV_2018` (`USB\VID_05AC&PID_1710&REV_2018`). If yours has a different revision (e.g. `REV_1116`), check its Hardware ID with:
 > ```powershell
 > Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match 'VID_05AC&PID_1710' } | ForEach-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_HardwareIds).Data }
 > ```
+> and replace `2018` in the first two `reg add` commands.
 
-Depois de rodar os comandos, **despluque e plugue novamente** o adaptador (com o fone conectado).
-Neste ponto:
-- `USB Composite Device` (`VID_05AC&PID_1710`) passa para status **`OK`**.
-- `USB Input Device` / `HID-compliant consumer control device` (`MI_03`, botões do cabo) passam para **`OK`**.
-- `USB-C to Lightning Adapter` (`MI_00`) aparece sob *Controladores de som, vídeo e jogos* com erro Código 10 (`0xC0440025`) no `usbaudio2.sys` (esperado antes do Passo 2).
+Unplug and replug the adapter (with EarPods connected):
+- `USB Composite Device` (`VID_05AC&PID_1710`) becomes **`OK`**.
+- `USB Input Device` / `HID-compliant consumer control device` (`MI_03`, cable buttons) become **`OK`**.
+- `USB-C to Lightning Adapter` (`MI_00`) appears under *Sound, video and game controllers* with Code 10 (`0xC0440025`) on `usbaudio2.sys` (expected before Step 2).
 
 ---
 
-### Passo 2 — Trocar o driver apenas da interface de áudio (`MI_00`) para WinUSB via Zadig
+### Step 2 — Bind only the audio interface (`MI_00`) to WinUSB using Zadig
 
-1. Baixe e execute o **[Zadig](https://zadig.akeo.ie/)**.
-2. No menu **Options**, marque **List All Devices** *(mantenha **Ignore Hubs or Composite Parents** marcado)*.
-3. Selecione **`USB-C to Lightning Adapter (Interface 0)`** e confirme:
+1. Download and run **[Zadig](https://zadig.akeo.ie/)**.
+2. Open **Options** → check **List All Devices** *(keep **Ignore Hubs or Composite Parents** checked)*.
+3. Select **`USB-C to Lightning Adapter (Interface 0)`** and verify:
    - **USB ID:** `05AC` `1710` `00`
-   - **Driver atual:** `usbaudio2`
-   - **Não altere** a `Interface 3` (ela controla os botões do cabo).
-4. Selecione **`WinUSB`** no alvo à direita e clique em **Replace Driver**.
+   - **Current driver:** `usbaudio2`
+   - **Do not touch** `Interface 3` (inline remote buttons).
+4. Set the target driver on the right to **`WinUSB`** and click **Replace Driver**.
 
-*(Opcional — teste direto de áudio antes do VB-Cable)*: compile o CLI (`.\build.ps1 -Cli`) e rode `.\AppleEarPodsBridgeCli.exe --tone-test` para tocar 3 notas suaves (2,5s) direto no fone e verificar o microfone.
-
----
-
-### Passo 3 — Instalar o VB-Cable (cabo de áudio virtual)
-
-1. Baixe o **VBCABLE Driver Pack** em **[vb-audio.com/Cable](https://vb-audio.com/Cable/)**.
-2. Extraia o `.zip`, clique com o botão direito em **`VBCABLE_Setup_x64.exe`** → **Executar como administrador** → **Install Driver**.
-3. **Reinicie o Windows.**
-4. Após reiniciar:
-   - Nas opções de som do Windows (barra de tarefas), selecione **`CABLE Input (VB-Audio Virtual Cable)`** como dispositivo de saída.
-   - Confira nas configurações de gravação se o seu microfone principal não foi trocado automaticamente para `CABLE Output`.
+*(Optional — direct hardware audio check before VB-Cable)*: build the CLI (`.\build.ps1 -Cli`) and run `.\AppleEarPodsBridgeCli.exe --tone-test` to play a gentle 3-note chime (2.5s) directly to the EarPods and inspect the mic peak.
 
 ---
 
-### Passo 4 — Compilar e executar o app ponte
+### Step 3 — Install VB-Cable (virtual audio cable)
 
-Testado com **MinGW-w64 / WinLibs GCC** (`g++`, `windres`) no Windows 11.
+1. Download the **VBCABLE Driver Pack** from **[vb-audio.com/Cable](https://vb-audio.com/Cable/)**.
+2. Extract the zip, right-click **`VBCABLE_Setup_x64.exe`** → **Run as administrator** → **Install Driver**.
+3. **Reboot Windows.**
+4. After reboot:
+   - In Windows Sound (taskbar speaker icon), select **`CABLE Input (VB-Audio Virtual Cable)`** as your output device.
+   - Verify in Sound Recording settings that your main microphone wasn't switched to `CABLE Output`.
+
+---
+
+### Step 4 — Build and run
+
+Tested with **MinGW-w64 / WinLibs GCC** (`g++`, `windres`) on Windows 11.
 
 ```powershell
-# Compilar o app principal com ícone na bandeja (AppleEarPodsBridge.exe)
+# Build main tray + dark UI app (AppleEarPodsBridge.exe)
 .\build.ps1
 
-# Compilar modo console (AppleEarPodsBridgeCli.exe) e rodar self-test
+# Build console binary (AppleEarPodsBridgeCli.exe) and run self-tests
 .\build.ps1 -Test
 
-# Testar som direto no fone (3 notas em 48 kHz + leitura do microfone)
+# Direct hardware tone + mic peak test (3 notes @ 48 kHz)
 .\AppleEarPodsBridgeCli.exe --tone-test
 
-# Rodar ponte em modo console por 5 segundos exibindo estatísticas
+# Run bridge in console mode for 5 seconds with live stats
 .\AppleEarPodsBridgeCli.exe --seconds 5
 ```
 
-#### Flags de linha de comando
-- `--minimized` — inicia oculto direto na bandeja (usado automaticamente no Startup do Windows).
-- `--self-test` — testa o ring buffer SPSC, overflow/drain, `FbQueue`, clamping de volume e o resampler adaptativo com drift simulado de `+-100 ppm`.
-- `--tone-test` — toca 3 notas suaves (2,5s) direto no fone e mede o pico do microfone (padrão `-15 dB`).
-- `--console` — roda no terminal exibindo estatísticas a cada 2s (`pkts`, `errs`, `fill`, `underruns`).
-- `--seconds <N>` — roda em modo console por `N` segundos e encerra.
-- `--vol <dB>` — define o ganho de hardware da Feature Unit 2 em dB (padrão `0.0`, faixa `-76.0` a `0.0`).
+#### Command-line flags
+- `--minimized` — starts hidden in the system tray (used automatically by Windows Startup).
+- `--self-test` — verifies SPSC ring buffer overflow/drain, `FbQueue`, DAC volume clamping, `ChimeGen`, and `+-100 ppm` clock-drift resampling.
+- `--tone-test` — plays a gentle 3-note test chime (2.5s) directly over WinUSB and reports mic peak (defaults to `-15 dB`).
+- `--console` — runs in console mode printing stats every 2s (`pkts`, `errs`, `fill`, `underruns`).
+- `--seconds <N>` — runs in console mode for `N` seconds then exits.
+- `--vol <dB>` — sets initial Feature Unit 2 hardware gain in dB (default `0.0`, range `-76.0` to `0.0`).
 
-#### Iniciar com o Windows (Startup)
-Você pode ativar/desativar pelo checkbox **Iniciar com o Windows** no painel (clique esquerdo no ícone da bandeja) ou pelo menu de clique direito. Isso grava/remove automaticamente:
+#### Start with Windows (Startup)
+Toggle **Start with Windows** in the UI panel (left-click tray icon) or tray right-click menu. It manages:
 ```cmd
-reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v AppleEarPodsBridge /t REG_SZ /d "\"C:\caminho\para\AppleEarPodsBridge.exe\" --minimized" /f
+reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v AppleEarPodsBridge /t REG_SZ /d "\"C:\path\to\AppleEarPodsBridge.exe\" --minimized" /f
 ```
 
 ---
 
-## Diagnóstico USB (comandos usados na investigação)
-
-Caso precise depurar outro adaptador ou revisão de firmware, estes foram os comandos nativos do Windows usados para capturar o trace do `usbhub3.sys` e ler o erro do `usbaudio2.sys`:
+## USB diagnostics (commands used during investigation)
 
 ```cmd
-:: 1. Capturar trace de enumeração USB (executar como Administrador)
+:: 1. Capture USB enumeration ETW trace (Run as Administrator)
 logman start usbtrace -p Microsoft-Windows-USB-USBHUB3 -o C:\Temp\usbtrace.etl -ets
-:: (desplugue e plugue o adaptador, aguarde 3 segundos)
+:: (unplug and replug the adapter, wait 3 seconds)
 logman stop usbtrace -ets
 ```
 
 ```powershell
-# 2. Ler eventos relevantes do trace capturado
+# 2. Inspect non-rundown USBHUB3 enumeration events
 Get-WinEvent -Path 'C:\Temp\usbtrace.etl' -Oldest | Where-Object { $_.TaskDisplayName -ne 'USB 3.0 Hub Driver Rundown' }
 
-# 3. Conferir erros do usbaudio2 no Log do Sistema
+# 3. Inspect usbaudio2 System Event Log errors
 Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='usbaudio2'} -MaxEvents 10 | Format-List
 ```
 
 ---
 
-## Como desfazer todas as alterações
+## Uninstall / rollback
 
-1. Feche o `AppleEarPodsBridge.exe` (clique direito no ícone da bandeja → **Sair**).
-2. Remova as chaves de registro (Prompt/PowerShell como Administrador):
+1. Quit `AppleEarPodsBridge.exe` (tray right-click → **Quit**).
+2. Remove the registry flags (CMD/PowerShell as Administrator):
    ```cmd
    reg delete HKLM\SYSTEM\CurrentControlSet\Control\usbflags\05AC17102018 /v SkipBOSDescriptorQuery /f
    reg delete HKLM\SYSTEM\CurrentControlSet\Control\usbflags\05AC17102018 /v IgnoreHWSerNum /f
    reg delete HKLM\SYSTEM\CurrentControlSet\Control\usbflags /v IgnoreHWSerNum05AC1710 /f
+   reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v AppleEarPodsBridge /f
    ```
-3. No **Gerenciador de Dispositivos**, clique com o botão direito em `USB-C to Lightning Adapter` (sob *Dispositivos USB*) → **Desinstalar dispositivo** (marcando a opção de excluir o driver) e reconecte para voltar ao `usbaudio2` padrão.
-4. Opcionalmente, desinstale o VB-Cable rodando `VBCABLE_Setup_x64.exe` como Administrador → **Remove Driver**.
+3. In **Device Manager**, right-click `USB-C to Lightning Adapter` (under *Universal Serial Bus devices*) → **Uninstall device** (check *Delete the driver software*) and replug to revert to `usbaudio2`.
+4. Optionally uninstall VB-Cable via `VBCABLE_Setup_x64.exe` (as Administrator) → **Remove Driver**.
 
 ---
 
-## Arquivos do repositório
+## Repository structure
 
-- `src/audio_sync.h` — ring buffer SPSC lock-free (`StereoRing`), resampler adaptativo (`AdaptivePuller`) e fila de *Implicit Feedback* (`FbQueue`), sem dependências de SO.
-- `src/usb_audio.h` / `src/usb_audio.cpp` — carregamento dinâmico de `winusb.dll`, descoberta do `05AC:1710`, sessão RAII com drain seguro de IRPs no `CancelIoEx`, streaming isócrono OUT + IN e modo `--tone-test`.
-- `src/wasapi_capture.h` / `src/wasapi_capture.cpp` — captura WASAPI em `CABLE Output` (48 kHz 16-bit estéreo via `AUTOCONVERTPCM`) com COM RAII.
-- `src/ui.h` / `src/ui.cpp` — painel compacto Win32 (status ao vivo, slider de ganho DAC, checkbox de Startup em `HKCU\...\Run`), ícone na bandeja thread-safe e recuperação `TaskbarCreated`.
-- `src/main.cpp` — entrada, wiring das threads, CLI e `--self-test`.
-- `assets/app.rc`, `assets/earpods_on.ico`, `assets/earpods_wait.ico` — ícones (conectado / aguardando).
-- `build.ps1` — script de build (tray e CLI/testes).
+- `src/audio_sync.h` — lock-free SPSC `StereoRing`, adaptive resampler (`AdaptivePuller`), `FbQueue`, and synthesized `ChimeGen` (OS-independent).
+- `src/usb_audio.h` / `src/usb_audio.cpp` — dynamic `winusb.dll` loader, `05AC:1710` discovery, RAII session with safe `CancelIoEx` IRP drain, isochronous OUT + Implicit Feedback IN streaming, and `--tone-test`.
+- `src/wasapi_capture.h` / `src/wasapi_capture.cpp` — WASAPI shared-mode `AUTOCONVERTPCM` capture from `CABLE Output` with COM RAII.
+- `src/ui.h` / `src/ui.cpp` — dark native Win32/DWM UI (EN/PT auto-detect + live toggle), live DAC gain slider, Startup toggle, tray icon, and `TaskbarCreated` recovery.
+- `src/main.cpp` — entry point, thread wiring, CLI, and `--self-test`.
+- `assets/app.rc`, `assets/earpods_on.ico`, `assets/earpods_wait.ico` — tray & exe icons (connected / waiting).
+- `build.ps1` — build & self-test script.
