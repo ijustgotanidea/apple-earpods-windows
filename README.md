@@ -76,14 +76,16 @@ Unplug and replug the adapter (with EarPods connected):
 
 ---
 
-### Step 3 — Install VB-Cable (virtual audio cable)
+### Step 3 — Install VB-Cable (and optionally Hi-Fi Cable for Microphone)
 
 1. Download the **VBCABLE Driver Pack** from **[vb-audio.com/Cable](https://vb-audio.com/Cable/)**.
 2. Extract the zip, right-click **`VBCABLE_Setup_x64.exe`** → **Run as administrator** → **Install Driver**.
-3. **Reboot Windows.**
-4. After reboot:
-   - In Windows Sound (taskbar speaker icon), select **`CABLE Input (VB-Audio Virtual Cable)`** as your output device.
-   - Verify in Sound Recording settings that your main microphone wasn't switched to `CABLE Output`.
+3. *(Optional — for the EarPods microphone)* Download **[VB-Audio Hi-Fi Cable](https://vb-audio.com/Cable/#DownloadASIOBridge)** (free, same page) and run its `x64` installer as Administrator → **Install Driver**.
+4. **Reboot Windows.**
+5. After reboot:
+   - In Windows Sound (taskbar speaker icon), select **`CABLE Input (VB-Audio Virtual Cable)`** as your **Output** device.
+   - *(If using the microphone)* Open `mmsys.cpl` (`Win + R` → `mmsys.cpl`) → **Recording** tab → right-click **`Hi-Fi Cable Output`** → **Properties → Advanced** → set to **`2 channel, 24 bit, 48000 Hz`** (must match `Hi-Fi Cable Input`'s `48000 Hz` or Hi-Fi Cable will stay silent), then select **`Hi-Fi Cable Output`** as your microphone in Windows / Discord / games.
+   - *(If NOT using the EarPods mic)* Verify in Sound Recording settings that your main microphone wasn't switched to `CABLE Output`.
 
 ---
 
@@ -107,6 +109,8 @@ Tested with **MinGW-w64 / WinLibs GCC** (`g++`, `windres`) on Windows 11.
 
 #### Command-line flags
 - `--minimized` — starts hidden in the system tray (used automatically by Windows Startup).
+- `--rename-devices` — renames `CABLE Input` → **`Apple EarPods`** and `Hi-Fi Cable Output` → **`Apple EarPods Mic`** in Windows Sound (also available in the tray right-click menu).
+- `--reset-names` — restores the default `CABLE Input` and `Hi-Fi Cable Output` names.
 - `--self-test` — verifies SPSC ring buffer overflow/drain, `FbQueue`, DAC volume clamping, `ChimeGen`, and `+-100 ppm` clock-drift resampling.
 - `--tone-test` — plays a gentle 3-note test chime (2.5s) directly over WinUSB and reports mic peak (defaults to `-15 dB`).
 - `--console` — runs in console mode printing stats every 2s (`pkts`, `errs`, `fill`, `underruns`).

@@ -8,9 +8,11 @@ struct StereoRing;
 struct BridgeStats {
     std::atomic<bool> usbConnected{false};
     std::atomic<bool> audioReady{false};
+    std::atomic<bool> micReady{false};
     std::atomic<uint64_t> outPkts{0};
     std::atomic<uint64_t> outErrs{0};
     std::atomic<uint64_t> underruns{0};
+    std::atomic<uint64_t> micPkts{0};
     std::atomic<uint32_t> ringFill{0};
     std::atomic<int16_t> hwVolQ8{0}; // 1/256 dB, clamped [-76*256 .. 0]
     std::atomic<bool> volDirty{false};
@@ -29,6 +31,7 @@ using LogFn          = void (*)(const char* fmt, ...);
 struct UsbBridgeConfig {
     double hwVolDb = 0.0;
     StereoRing* ring = nullptr;
+    StereoRing* micRing = nullptr;
     BridgeStats* stats = nullptr;
     std::atomic<bool>* stop = nullptr;
     StatusNotifyFn onStatus = nullptr;

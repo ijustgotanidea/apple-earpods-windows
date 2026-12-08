@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "ui.h"
+#include "wasapi_capture.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -18,9 +19,10 @@ constexpr UINT TIMER_REFRESH     = 1;
 
 constexpr UINT IDM_SHOW          = 3001;
 constexpr UINT IDM_STARTUP       = 3002;
-constexpr UINT IDM_LANG          = 3003;
-constexpr UINT IDM_SOUND         = 3004;
-constexpr UINT IDM_EXIT          = 3005;
+constexpr UINT IDM_RENAME        = 3003;
+constexpr UINT IDM_LANG          = 3004;
+constexpr UINT IDM_SOUND         = 3005;
+constexpr UINT IDM_EXIT          = 3006;
 
 constexpr const char* RUN_SUBKEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr const char* RUN_VALUE  = "AppleEarPodsBridge";
@@ -33,9 +35,12 @@ struct UiStrings {
     const char* pillOnline;
     const char* pillWaiting;
     const char* lblAdapter;
+    const char* lblMic;
     const char* stConnected;
     const char* stDisconnected;
     const char* stWaiting;
+    const char* stMicActive;
+    const char* stMicOptional;
     const char* fmtMeta;
     const char* lblDacGain;
     const char* lblStartup;
@@ -44,6 +49,7 @@ struct UiStrings {
     const char* btnLangSwitch;
     const char* menuHide;
     const char* menuShow;
+    const char* menuRename;
     const char* menuLang;
 };
 
@@ -55,9 +61,12 @@ constexpr UiStrings STR_PT = {
     "Conectado \xC2\xB7 48k",
     "Aguardando",
     "Adaptador Apple",
+    "Microfone",
     "Conectado",
     "Desconectado",
     "Aguardando",
+    "Hi-Fi Cable",
+    "Opcional",
     "Lat\xC3\xAAncia %.0f ms  \xC2\xB7  %llu pacotes  \xC2\xB7  %llu erros",
     "Ganho do DAC",
     "Iniciar com o Windows",
@@ -66,6 +75,7 @@ constexpr UiStrings STR_PT = {
     "EN",
     "Ocultar painel",
     "Abrir painel",
+    "Renomear para \"Apple EarPods\"",
     "Language: English (EN)",
 };
 
@@ -77,9 +87,12 @@ constexpr UiStrings STR_EN = {
     "Connected \xC2\xB7 48k",
     "Waiting",
     "Apple Adapter",
+    "Microphone",
     "Connected",
     "Disconnected",
     "Waiting",
+    "Hi-Fi Cable",
+    "Optional",
     "Latency %.0f ms  \xC2\xB7  %llu packets  \xC2\xB7  %llu errors",
     "DAC Gain",
     "Start with Windows",
@@ -88,6 +101,7 @@ constexpr UiStrings STR_EN = {
     "PT",
     "Hide panel",
     "Open panel",
+    "Rename devices to \"Apple EarPods\"",
     "Idioma: Portugu\xC3\xAAs (PT)",
 };
 
@@ -230,12 +244,12 @@ const UiStrings& tr(const UiHandle* ui) { return ui->isEn ? STR_EN : STR_PT; }
 
 void layout_rects(UiHandle* ui) {
     int d = ui->dpi;
-    ui->rcSliderTrack = { sc(30, d), sc(184, d), sc(310, d), sc(190, d) };
-    ui->rcSliderHit   = { sc(22, d), sc(172, d), sc(318, d), sc(202, d) };
-    ui->rcStartupRow  = { sc(16, d), sc(214, d), sc(324, d), sc(244, d) };
-    ui->rcBtnSound    = { sc(16, d), sc(256, d), sc(184, d), sc(290, d) };
-    ui->rcBtnLang     = { sc(192, d), sc(256, d), sc(232, d), sc(290, d) };
-    ui->rcBtnExit     = { sc(240, d), sc(256, d), sc(324, d), sc(290, d) };
+    ui->rcSliderTrack = { sc(30, d), sc(206, d), sc(310, d), sc(212, d) };
+    ui->rcSliderHit   = { sc(22, d), sc(194, d), sc(318, d), sc(224, d) };
+    ui->rcStartupRow  = { sc(16, d), sc(236, d), sc(324, d), sc(266, d) };
+    ui->rcBtnSound    = { sc(16, d), sc(278, d), sc(184, d), sc(312, d) };
+    ui->rcBtnLang     = { sc(192, d), sc(278, d), sc(232, d), sc(312, d) };
+    ui->rcBtnExit     = { sc(240, d), sc(278, d), sc(324, d), sc(312, d) };
 }
 
 void sync_tray(UiHandle* ui) {
@@ -306,7 +320,7 @@ void paint_panel(UiHandle* ui, HDC outDc) {
               { pill.left + sc(20, d), pill.top, pill.right - sc(6, d), pill.bottom }, DT_LEFT);
 
     // Card 1: Connection & live stream telemetry
-    RECT c1{ sc(16, d), sc(54, d), sc(324, d), sc(136, d) };
+    RECT c1{ sc(16, d), sc(54, d), sc(324, d), sc(158, d) };
     fill_round_rect(dc, c1, sc(12, d), COL_CARD, COL_BORDER);
 
     draw_circle(dc, sc(32, d), sc(74, d), sc(4, d), usb ? COL_GREEN : COL_AMBER);
@@ -319,23 +333,29 @@ void paint_panel(UiHandle* ui, HDC outDc) {
     draw_text(dc, ui->fBody, aud ? COL_GREEN : COL_MUTED, aud ? "CABLE Output" : s.stWaiting,
               { sc(190, d), sc(87, d), sc(310, d), sc(109, d) }, DT_RIGHT);
 
+    bool mic = ui->stats->micReady.load(std::memory_order_relaxed);
+    draw_circle(dc, sc(32, d), sc(122, d), sc(4, d), (usb && mic) ? COL_GREEN : COL_TRACK);
+    draw_text(dc, ui->fBody, COL_TEXT, s.lblMic, { sc(44, d), sc(111, d), sc(190, d), sc(133, d) }, DT_LEFT);
+    draw_text(dc, ui->fBody, (usb && mic) ? COL_GREEN : COL_MUTED, mic ? s.stMicActive : s.stMicOptional,
+              { sc(190, d), sc(111, d), sc(310, d), sc(133, d) }, DT_RIGHT);
+
     char meta[128];
     snprintf(meta, sizeof(meta), s.fmtMeta,
              ui->stats->ringFill.load(std::memory_order_relaxed) / 48.0,
              static_cast<unsigned long long>(ui->stats->outPkts.load(std::memory_order_relaxed)),
              static_cast<unsigned long long>(ui->stats->outErrs.load(std::memory_order_relaxed)));
-    draw_text(dc, ui->fSmall, COL_MUTED, meta, { sc(30, d), sc(112, d), sc(310, d), sc(130, d) }, DT_LEFT);
+    draw_text(dc, ui->fSmall, COL_MUTED, meta, { sc(30, d), sc(134, d), sc(310, d), sc(152, d) }, DT_LEFT);
 
     // Card 2: DAC Gain slider
-    RECT c2{ sc(16, d), sc(146, d), sc(324, d), sc(206, d) };
+    RECT c2{ sc(16, d), sc(168, d), sc(324, d), sc(228, d) };
     fill_round_rect(dc, c2, sc(12, d), COL_CARD, COL_BORDER);
 
     int db = static_cast<int>(ui->stats->hwVolQ8.load(std::memory_order_relaxed) / 256);
     if (db < -40) db = -40;
     char dbTxt[32];
     snprintf(dbTxt, sizeof(dbTxt), "%d dB", db);
-    draw_text(dc, ui->fSemi, COL_TEXT, s.lblDacGain, { sc(30, d), sc(154, d), sc(200, d), sc(174, d) }, DT_LEFT);
-    draw_text(dc, ui->fSemi, COL_BLUE, dbTxt,        { sc(200, d), sc(154, d), sc(310, d), sc(174, d) }, DT_RIGHT);
+    draw_text(dc, ui->fSemi, COL_TEXT, s.lblDacGain, { sc(30, d), sc(176, d), sc(200, d), sc(196, d) }, DT_LEFT);
+    draw_text(dc, ui->fSemi, COL_BLUE, dbTxt,        { sc(200, d), sc(176, d), sc(310, d), sc(196, d) }, DT_RIGHT);
 
     fill_round_rect(dc, ui->rcSliderTrack, sc(6, d), COL_TRACK, COL_TRACK);
     double frac = static_cast<double>(db + 40) / 40.0;
@@ -490,6 +510,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             HMENU menu = CreatePopupMenu();
             addUtf8(menu, MF_STRING, IDM_SHOW, IsWindowVisible(hwnd) ? s.menuHide : s.menuShow);
             addUtf8(menu, MF_STRING | (startup_is_enabled() ? MF_CHECKED : 0), IDM_STARTUP, s.lblStartup);
+            addUtf8(menu, MF_STRING, IDM_RENAME, s.menuRename);
             addUtf8(menu, MF_STRING, IDM_LANG, s.menuLang);
             addUtf8(menu, MF_STRING, IDM_SOUND, s.btnSound);
             AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
@@ -512,6 +533,15 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 startup_set_enabled(!startup_is_enabled());
                 InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
+            case IDM_RENAME: {
+                // Try in-process first; elevate via UAC only if AudioEndpointBuilder requires admin.
+                if (wasapi_rename_devices(false, nullptr) == 5) {
+                    char exe[MAX_PATH]{};
+                    GetModuleFileNameA(NULL, exe, MAX_PATH);
+                    ShellExecuteA(hwnd, "runas", exe, "--rename-devices", NULL, SW_HIDE);
+                }
+                return 0;
+            }
             case IDM_LANG:
                 ui->isEn = !ui->isEn;
                 sync_tray(ui);
@@ -575,7 +605,7 @@ UiHandle* ui_create(BridgeStats* stats, std::atomic<bool>* stop, bool startHidde
     ui->fSmall = CreateFontA(-sc(11, d), 0, 0, 0, FW_NORMAL,   FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
     layout_rects(ui);
 
-    RECT rc{ 0, 0, sc(340, d), sc(306, d) };
+    RECT rc{ 0, 0, sc(340, d), sc(328, d) };
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRect(&rc, style, FALSE);
 

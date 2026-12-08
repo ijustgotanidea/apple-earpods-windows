@@ -186,8 +186,10 @@ struct AppleUsbSession {
         }
     }
 
-    // Drain completed IN packets: push implicit feedback counts and optionally track mic peak.
-    void harvest_in(FbQueue& fbq, int* micPeak, int* inPktsOk, int* inBytesTotal) {
+    // Drain completed IN packets: push implicit feedback counts, optionally forward mic PCM and track peak.
+    void harvest_in(FbQueue& fbq, StereoRing* micRing, std::atomic<uint64_t>* micPkts,
+                    int* micPeak, int* inPktsOk, int* inBytesTotal) {
+        int16_t stereoTmp[64 * 2];
         for (int k = 0; k < N_IN; k++) {
             if (!inPending[k] || WaitForSingleObject(inOv[k].hEvent, 0) != WAIT_OBJECT_0) continue;
             ULONG xfer = 0;
@@ -198,9 +200,16 @@ struct AppleUsbSession {
                         if (nSamp >= 46 && nSamp <= 50) fbq.push(nSamp);
                         if (inPktsOk)     (*inPktsOk)++;
                         if (inBytesTotal) (*inBytesTotal) += inDesc[k][p].Length;
+                        auto* s = reinterpret_cast<const int16_t*>(inMem + k * IN_PKTS * IN_PKT_BYTES + inDesc[k][p].Offset);
+                        if (micRing && nSamp <= 64) {
+                            for (uint16_t n = 0; n < nSamp; n++) {
+                                stereoTmp[n * 2] = stereoTmp[n * 2 + 1] = s[n];
+                            }
+                            micRing->push(stereoTmp, nSamp);
+                            if (micPkts) micPkts->fetch_add(1, std::memory_order_relaxed);
+                        }
                         if (micPeak) {
-                            auto* s = reinterpret_cast<const int16_t*>(inMem + k * IN_PKTS * IN_PKT_BYTES + inDesc[k][p].Offset);
-                            for (uint32_t n = 0; n < inDesc[k][p].Length / 2; n++) {
+                            for (uint16_t n = 0; n < nSamp; n++) {
                                 int a = abs(static_cast<int>(s[n]));
                                 if (a > *micPeak) *micPeak = a;
                             }
@@ -325,7 +334,8 @@ void usb_bridge_loop(const UsbBridgeConfig& cfg) {
                 ResetEvent(usb.outOv[slot].hEvent);
             }
 
-            usb.harvest_in(fbq, nullptr, nullptr, nullptr);
+            usb.harvest_in(fbq, cfg.stats->micReady.load(std::memory_order_relaxed) ? cfg.micRing : nullptr,
+                           &cfg.stats->micPkts, nullptr, nullptr, nullptr);
 
             if (cfg.stats->volDirty.exchange(false, std::memory_order_relaxed)) {
                 int16_t v = cfg.stats->hwVolQ8.load(std::memory_order_relaxed);
@@ -357,11 +367,12 @@ void usb_bridge_loop(const UsbBridgeConfig& cfg) {
 
             DWORD now = GetTickCount();
             if (cfg.log && now - lastLog >= 2000) {
-                cfg.log("[STAT] pkts=%llu errs=%llu fill=%u frames (%.1f ms) underruns=%llu\n",
+                cfg.log("[STAT] out=%llu errs=%llu fill=%u (%.1f ms) underruns=%llu | mic=%llu\n",
                         (unsigned long long)cfg.stats->outPkts.load(),
                         (unsigned long long)cfg.stats->outErrs.load(),
                         cfg.stats->ringFill.load(), cfg.stats->ringFill.load() / 48.0,
-                        (unsigned long long)cfg.stats->underruns.load());
+                        (unsigned long long)cfg.stats->underruns.load(),
+                        (unsigned long long)cfg.stats->micPkts.load());
                 lastLog = now;
             }
         }
@@ -398,7 +409,7 @@ int usb_run_tone_test(double volDb, LogFn log) {
             usb.outPending[slot] = false;
             ResetEvent(usb.outOv[slot].hEvent);
         }
-        usb.harvest_in(fbq, &micPeak, &inPktsOk, &inBytes);
+        usb.harvest_in(fbq, nullptr, nullptr, &micPeak, &inPktsOk, &inBytes);
 
         uint16_t nSamp = fbq.pop_or(48);
         double freq = freqs[(f * 3) / 2500];

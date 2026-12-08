@@ -12,3 +12,5 @@ struct WasapiCaptureConfig {
 };
 
 void wasapi_capture_loop(const WasapiCaptureConfig& cfg);
+void wasapi_mic_render_loop(const WasapiCaptureConfig& cfg);
+int  wasapi_rename_devices(bool restoreDefaults, LogFn log);

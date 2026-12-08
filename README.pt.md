@@ -76,14 +76,16 @@ Neste ponto:
 
 ---
 
-### Passo 3 — Instalar o VB-Cable (cabo de áudio virtual)
+### Passo 3 — Instalar o VB-Cable (e opcionalmente o Hi-Fi Cable para o Microfone)
 
 1. Baixe o **VBCABLE Driver Pack** em **[vb-audio.com/Cable](https://vb-audio.com/Cable/)**.
 2. Extraia o `.zip`, clique com o botão direito em **`VBCABLE_Setup_x64.exe`** → **Executar como administrador** → **Install Driver**.
-3. **Reinicie o Windows.**
-4. Após reiniciar:
-   - Nas opções de som do Windows (barra de tarefas), selecione **`CABLE Input (VB-Audio Virtual Cable)`** como dispositivo de saída.
-   - Confira nas configurações de gravação se o seu microfone principal não foi trocado automaticamente para `CABLE Output`.
+3. *(Opcional — para usar o microfone do fone)* Baixe o **[VB-Audio Hi-Fi Cable](https://vb-audio.com/Cable/#DownloadASIOBridge)** (grátis, na mesma página) e rode o instalador `x64` como Administrador → **Install Driver**.
+4. **Reinicie o Windows.**
+5. Após reiniciar:
+   - Nas opções de som do Windows (barra de tarefas), selecione **`CABLE Input (VB-Audio Virtual Cable)`** como dispositivo de **Saída**.
+   - *(Se instalou o Hi-Fi Cable pro microfone)* Aperte `Win + R` → digite `mmsys.cpl` → aba **Gravação** → clique direito em **`Hi-Fi Cable Output`** → **Propriedades → Avançado** → mude para **`2 canais, 24 bits, 48000 Hz`** (precisa igualar os `48000 Hz` do `Hi-Fi Cable Input`, senão o Hi-Fi Cable fica mudo), e selecione **`Hi-Fi Cable Output`** como microfone no Windows / Discord / jogos.
+   - *(Se NÃO usa o mic do fone)* Confira em Gravação se o seu microfone principal não foi trocado automaticamente para `CABLE Output`.
 
 ---
 
@@ -107,6 +109,8 @@ Testado com **MinGW-w64 / WinLibs GCC** (`g++`, `windres`) no Windows 11.
 
 #### Flags de linha de comando
 - `--minimized` — inicia oculto direto na bandeja (usado automaticamente no Startup do Windows).
+- `--rename-devices` — renomeia `CABLE Input` → **`Apple EarPods`** e `Hi-Fi Cable Output` → **`Apple EarPods Mic`** no Som do Windows (também disponível no clique direito do ícone da bandeja).
+- `--reset-names` — restaura os nomes padrão `CABLE Input` e `Hi-Fi Cable Output`.
 - `--self-test` — testa o ring buffer SPSC, overflow/drain, `FbQueue`, clamping de volume e o resampler adaptativo com drift simulado de `+-100 ppm`.
 - `--tone-test` — toca 3 notas suaves (2,5s) direto no fone e mede o pico do microfone (padrão `-15 dB`).
 - `--console` — roda no terminal exibindo estatísticas a cada 2s (`pkts`, `errs`, `fill`, `underruns`).

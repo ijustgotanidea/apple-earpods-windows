@@ -17,6 +17,7 @@ namespace {
 
 struct App {
     StereoRing ring;
+    StereoRing micRing;
     BridgeStats stats;
     std::atomic<bool> stop{false};
     bool console = false;
@@ -39,9 +40,15 @@ DWORD WINAPI capture_entry(LPVOID arg) {
     return 0;
 }
 
+DWORD WINAPI mic_render_entry(LPVOID arg) {
+    auto* app = static_cast<App*>(arg);
+    wasapi_mic_render_loop({ &app->micRing, &app->stats, &app->stop, ui_notify_status, app->ui, app->console ? console_log : nullptr });
+    return 0;
+}
+
 DWORD WINAPI usb_entry(LPVOID arg) {
     auto* app = static_cast<App*>(arg);
-    usb_bridge_loop({ 0.0, &app->ring, &app->stats, &app->stop, ui_notify_status, app->ui, app->console ? console_log : nullptr });
+    usb_bridge_loop({ 0.0, &app->ring, &app->micRing, &app->stats, &app->stop, ui_notify_status, app->ui, app->console ? console_log : nullptr });
     return 0;
 }
 
@@ -128,8 +135,10 @@ int main(int argc, char** argv) {
     double volDb = 0.0;
 
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--self-test") == 0) return run_self_test();
-        if (strcmp(argv[i], "--tone-test") == 0) { toneTest = true; app.console = true; }
+        if (strcmp(argv[i], "--self-test") == 0)      return run_self_test();
+        if (strcmp(argv[i], "--rename-devices") == 0) return wasapi_rename_devices(false, console_log);
+        if (strcmp(argv[i], "--reset-names") == 0)    return wasapi_rename_devices(true,  console_log);
+        if (strcmp(argv[i], "--tone-test") == 0)      { toneTest = true; app.console = true; }
         if (strcmp(argv[i], "--console") == 0)   app.console = true;
         if (strcmp(argv[i], "--minimized") == 0) startHidden = true;
         if (strcmp(argv[i], "--seconds") == 0 && i + 1 < argc) {
@@ -168,8 +177,9 @@ int main(int argc, char** argv) {
         app.ui = ui_create(&app.stats, &app.stop, startHidden);
     }
 
-    HANDLE hCap = CreateThread(NULL, 0, capture_entry, &app, 0, NULL);
-    HANDLE hUsb = CreateThread(NULL, 0, usb_entry,     &app, 0, NULL);
+    HANDLE hCap = CreateThread(NULL, 0, capture_entry,    &app, 0, NULL);
+    HANDLE hMic = CreateThread(NULL, 0, mic_render_entry, &app, 0, NULL);
+    HANDLE hUsb = CreateThread(NULL, 0, usb_entry,        &app, 0, NULL);
 
     if (app.console) {
         DWORD start = GetTickCount();
@@ -187,8 +197,10 @@ int main(int argc, char** argv) {
     app.stop.store(true);
     WaitForSingleObject(hUsb, 3000);
     WaitForSingleObject(hCap, 3000);
+    WaitForSingleObject(hMic, 3000);
     CloseHandle(hUsb);
     CloseHandle(hCap);
+    CloseHandle(hMic);
     CloseHandle(hMutex);
     return 0;
 }
